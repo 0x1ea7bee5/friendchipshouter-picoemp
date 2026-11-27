@@ -6,6 +6,7 @@
 
 #include "picoemp.h"
 #include "serial.h"
+#include "ledstatus.h"
 
 #include "trigger_basic.pio.h"
 
@@ -25,13 +26,16 @@ static uint32_t pulse_delay_cycles;
 static uint32_t pulse_time_cycles;
 static union float_union {float f; uint32_t ui32;} pulse_power;
 
+// TEMPORARY WHILE WAITING FOR LEDS TODO
+static uint32_t onboard_buf[1];
+static rgbled_t onboard;
+
+
 void arm() {
-    gpio_put(PIN_LED_CHARGE_ON, true);
     armed = true;
 }
 
 void disarm() {
-    gpio_put(PIN_LED_CHARGE_ON, false);
     armed = false;
     picoemp_disable_pwm();
 }
@@ -85,10 +89,17 @@ int main() {
 
     picoemp_init();
 
-    // Init for reset pin (move somewhere else)
-    gpio_init(1);
-    gpio_set_dir(1, GPIO_OUT);
-    gpio_put(1, 1);
+/// TEMPORARY WHILE WAITING FOR LEDS
+//#ifdef PICO_DEFAULT_WS2812_PIN
+
+gpio_init(PICO_DEFAULT_WS2812_POWER_PIN);
+gpio_set_dir(PICO_DEFAULT_WS2812_POWER_PIN, GPIO_OUT);
+gpio_put(PICO_DEFAULT_WS2812_POWER_PIN, 1);
+
+rgbled_init(&onboard, PICO_DEFAULT_WS2812_PIN, onboard_buf, 1, RGBLED_ORDER_GRB);
+
+//#endif
+/// TEMPORARY DONE
 
     // Run serial-console on second core
     multicore_launch_core1(serial_console);
@@ -99,7 +110,26 @@ int main() {
     pulse_time_cycles = PULSE_TIME_CYCLES_DEFAULT;
 
     while(1) {
-        gpio_put(PIN_LED_HV, gpio_get(PIN_IN_CHARGED));
+        // Status LEDs: pick the state from armed + HV charge feedback
+        // (replaces the old CHARGE_ON and HV LEDs). Repeating the same state
+        // is a no-op, so the animation keeps running.
+        if(!armed) {
+            ledstatus_idle();
+            // Idle green
+            rgbled_set(&onboard, 0, 100, 0, 100);   // dim green
+            rgbled_show(&onboard);
+
+        } else if(gpio_get(PIN_IN_CHARGED)) {
+            ledstatus_charged();
+            rgbled_set(&onboard, 0, 100, 0, 0);  
+            rgbled_show(&onboard);
+        } else {
+            ledstatus_armed();
+            rgbled_set(&onboard, 0, 100, 50, 0);
+            rgbled_show(&onboard);
+        }
+        // Advance the animation (returns immediately if no frame is due)
+        ledstatus_tick();
 
         // Handle serial commands (if any)
         while(multicore_fifo_rvalid()) {
@@ -141,6 +171,10 @@ int main() {
                     multicore_fifo_push_blocking(return_ok);
                     break;
                 case cmd_fast_trigger:
+                    // The loop blocks below until the trigger fires, so push
+                    // the colour out now rather than on a later tick.
+                    ledstatus_trigger_wait();
+                    ledstatus_tick();
                     fast_trigger();
                     multicore_fifo_push_blocking(return_ok);
                     while(!pio_interrupt_get(pio0, 0));
@@ -164,10 +198,6 @@ int main() {
                     break;
                 case cmd_config_pulse_power:
                     pulse_power.ui32 = multicore_fifo_pop_blocking();
-                    multicore_fifo_push_blocking(return_ok);
-                    break;
-                case cmd_toggle_gp1:
-                    gpio_xor_mask(1<<1);
                     multicore_fifo_push_blocking(return_ok);
                     break;
             }

@@ -22,7 +22,6 @@ It currently supports:
 * [in]ternal_hvp → sets hvp_internal=true
 * [ex]ternal_hvp → sets hvp_internal=false
 * [c]onfigure → sets pulse power and pulse time (for manual pulse command)
-* [t]oggle_gp1 → toggles GPIO pin 1 (not sure what for)
 * [s]tatus → print device status
 * [r]eset → reboot & reset all settings
 ```

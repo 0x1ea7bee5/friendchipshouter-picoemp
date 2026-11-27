@@ -26,6 +26,15 @@ pulse_loop:
 .wrap
 
 % c-sdk {
+// Debug output on trigger_pulse_go + 1 (high while waiting for the trigger /
+// counting the delay, low when the pulse fires).
+// Temporarily disabled for this hardware revision: the program still
+// side-sets it, but the pin isn't handed to the PIO, so it is not driven and
+// stays free. Set to 1 to re-enable.
+#ifndef TRIGGER_DEBUG_OUTPUT
+#define TRIGGER_DEBUG_OUTPUT 0
+#endif
+
 static inline void trigger_basic_init(PIO pio, uint sm, uint offset, 
     uint trigger_in, uint trigger_pulse_go) {
 
@@ -46,7 +55,9 @@ static inline void trigger_basic_init(PIO pio, uint sm, uint offset,
     // init the GPIOs
     pio_gpio_init(pio, trigger_in);
     pio_gpio_init(pio, trigger_pulse_go);
+#if TRIGGER_DEBUG_OUTPUT
     pio_gpio_init(pio, trigger_pulse_go+1);
+#endif
 
     // configure the sideset pin count
     // static void sm_config_set_sideset (pio_sm_config *c,

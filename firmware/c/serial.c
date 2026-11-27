@@ -257,17 +257,6 @@ bool handle_command(char *command) {
         return true;
     }
 
-    if(strcmp(command, "t") == 0 || strcmp(command, "toggle_gp1") == 0) {
-        multicore_fifo_push_blocking(cmd_toggle_gp1);
-        
-        uint32_t result = multicore_fifo_pop_blocking();
-        if(result != return_ok) {
-            printf("target_reset failed.");
-        }
-
-        return true;
-    }
-
     if(strcmp(command, "r") == 0 || strcmp(command, "reset") == 0) {
         watchdog_enable(1, 1);
         while(1);
@@ -303,7 +292,6 @@ void serial_console() {
             printf("- [in]ternal_hvp\n");
             printf("- [ex]ternal_hvp\n");
             printf("- [c]onfigure: pulse_time=%d, pulse_power=%f\n", pulse_time, pulse_power.f);
-            printf("- [t]oggle_gp1\n");
             printf("- [s]tatus\n");
             printf("- [r]eset\n");
         }

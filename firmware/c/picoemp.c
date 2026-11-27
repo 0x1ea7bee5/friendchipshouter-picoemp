@@ -1,4 +1,5 @@
 #include "picoemp.h"
+#include "ledstatus.h"
 
 #include "hardware/gpio.h"
 #include "hardware/pwm.h"
@@ -7,17 +8,35 @@
 
 #include <stdio.h>
 
-const uint32_t PIN_IN_TRIGGER = 0; // also GP0 on the board
-const uint32_t PIN_LED_HV = 6;
-const uint32_t PIN_LED_STATUS = 7;
-const uint32_t PIN_BTN_PULSE = 11;
-const uint32_t PIN_OUT_HVPULSE = 14;
-const uint32_t PIN_IN_CHARGED = 18;
-const uint32_t PIN_OUT_HVPWM = 20;
-const uint32_t PIN_LED_CHARGE_ON = 27;
-const uint32_t PIN_BTN_ARM = 28;
+// Fast-trigger input: GP6 (D4)
+const uint32_t PIN_IN_TRIGGER = 6;
+
+// Remove Individual LEDs in favor of Neopixels
+// TODO: NEOPIXEL state for HV, STATUS, and CHARGE_ON
+//const uint32_t PIN_LED_HV = 6;
+//const uint32_t PIN_LED_STATUS = 7;
+//const uint32_t PIN_LED_CHARGE_ON = 27;
+
+const uint32_t PIN_NEOPIXEL = 2;
+
+// Change from 11-> 1 //
+const uint32_t PIN_BTN_PULSE = 1;
+// Change from 14 -> 3 (D10) //
+// The fast trigger's debug output would be PIN_OUT_HVPULSE + 1 (GP4, D9);
+// it is currently disabled, see TRIGGER_DEBUG_OUTPUT in trigger_basic.pio.
+const uint32_t PIN_OUT_HVPULSE = 26;
+// Change from 18 -> 27//
+const uint32_t PIN_IN_CHARGED = 27;
+// Change from 20 ->7//
+// TESTING WITH LED 25
+const uint32_t PIN_OUT_HVPWM = 7;
+
+// Change from 28 -> 0 //
+const uint32_t PIN_BTN_ARM = 0;
 
 static bool pwm_enabled = false;
+
+
 
 // Code from https://www.i-programmer.info/programming/hardware/14849-the-pico-in-c-basic-pwm.html?start=2
 uint32_t pwm_set_freq_duty(uint slice_num,
@@ -57,7 +76,9 @@ void picoemp_enable_pwm(float duty_frac) {
     // Init PWM, but don't start it yet
     pwm_init(slice, &config, false);
     // pwm_set_chan_level(slice, PWM_CHAN_A, 800); // pretty sure this line is pointless
-    pwm_set_freq_duty(slice, PWM_CHAN_A, 2500, duty_frac);
+    // Channel depends on the pin: even GPIOs are channel A, odd are B
+    // (GP7 is slice 3, channel B).
+    pwm_set_freq_duty(slice, pwm_gpio_to_channel(PIN_OUT_HVPWM), 2500, duty_frac);
     pwm_set_enabled(slice, true);
     pwm_enabled = true;
 }
@@ -97,15 +118,9 @@ void picoemp_configure_pulse_external() {
 }
 
 void picoemp_init() {
-    // Initialize LED GPIOs
-    gpio_init(PIN_LED_HV);
-    gpio_init(PIN_LED_STATUS);
-    gpio_init(PIN_LED_CHARGE_ON);
-    gpio_set_dir(PIN_LED_HV, GPIO_OUT);
-    gpio_set_dir(PIN_LED_STATUS, GPIO_OUT);
-    gpio_set_dir(PIN_LED_CHARGE_ON, GPIO_OUT);
-    // Enable status LED
-    gpio_put(PIN_LED_STATUS, true);
+    // Status LEDs (replace the old HV / STATUS / CHARGE_ON LEDs): claims a
+    // PIO state machine and starts in LED_IDLE
+    ledstatus_init(PIN_NEOPIXEL);
 
     // Initialize button GPIOs
     gpio_init(PIN_BTN_ARM);

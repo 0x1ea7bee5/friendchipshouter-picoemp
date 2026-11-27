@@ -1,0 +1,40 @@
+;
+; Single-wire RGB LED driver (WS2812-style return-to-zero protocol).
+;
+; One bit = T1 + T2 + T3 PIO cycles. The clock divider in rgbled.c is set so
+; that one bit takes 1.25 us (800 kHz), i.e. 125 ns per cycle with the
+; defaults below.
+;
+;   0 bit: high for T1,      low for T2 + T3
+;   1 bit: high for T1 + T2, low for T3
+;
+; Defaults (3, 2, 5) are chosen for the INOLUX IN-PI554FCH datasheet
+; (T0H 0.3 us, T0L 0.9 us, T1H 0.6 us, T1L 0.6 us, all +/-0.15 us):
+;
+;   0 bit: 375 ns high / 875 ns low
+;   1 bit: 625 ns high / 625 ns low
+;
+; The common WS2812 values (2, 5, 3) give an 875 ns "1" high time, which is
+; outside the IN-PI554FCH's 0.45-0.75 us window.
+;
+; Data is taken from the TX FIFO with autopull, MSB first, 24 bits per pixel.
+; While the FIFO is empty, the state machine stalls on `out` with the line
+; held low, which doubles as the reset/latch period.
+;
+
+.program rgbled
+.side_set 1
+
+.define public T1 3
+.define public T2 2
+.define public T3 5
+
+.wrap_target
+bitloop:
+    out x, 1        side 0 [T3 - 1]   ; line low, fetch next bit
+    jmp !x do_zero  side 1 [T1 - 1]   ; line high for every bit
+do_one:
+    jmp bitloop     side 1 [T2 - 1]   ; 1 bit: stay high
+do_zero:
+    nop             side 0 [T2 - 1]   ; 0 bit: go low early
+.wrap
