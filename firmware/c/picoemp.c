@@ -1,6 +1,7 @@
 #include "picoemp.h"
 #include "ledstatus.h"
 
+#include "hardware/adc.h"
 #include "hardware/gpio.h"
 #include "hardware/pwm.h"
 #include "hardware/clocks.h"
@@ -8,7 +9,9 @@
 
 #include <stdio.h>
 
-// Fast-trigger input: GP6 (D4)
+// Pin map for the Seeed XIAO RP2040 (upstream Pico pin -> XIAO pin)
+
+// Change from 0 -> 6 (D4) //
 const uint32_t PIN_IN_TRIGGER = 6;
 
 // Remove Individual LEDs in favor of Neopixels
@@ -17,24 +20,35 @@ const uint32_t PIN_IN_TRIGGER = 6;
 //const uint32_t PIN_LED_STATUS = 7;
 //const uint32_t PIN_LED_CHARGE_ON = 27;
 
+// New: external IN-PI554FCH LED chain on GP2 (D8) //
 const uint32_t PIN_NEOPIXEL = 2;
 
-// Change from 11-> 1 //
+// Change from 11 -> 1 (D7) //
 const uint32_t PIN_BTN_PULSE = 1;
-// Change from 14 -> 3 (D10) //
-// The fast trigger's debug output would be PIN_OUT_HVPULSE + 1 (GP4, D9);
-// it is currently disabled, see TRIGGER_DEBUG_OUTPUT in trigger_basic.pio.
+// Change from 14 -> 26 (D0) //
+// The fast trigger's debug output would be PIN_OUT_HVPULSE + 1 = GP27, which
+// is PIN_IN_CHARGED. Keep TRIGGER_DEBUG_OUTPUT (trigger_basic.pio) at 0 with
+// this pinout.
 const uint32_t PIN_OUT_HVPULSE = 26;
-// Change from 18 -> 27//
+// Change from 18 -> 27 (D1, ADC1) //
 const uint32_t PIN_IN_CHARGED = 27;
-// Change from 20 ->7//
-// TESTING WITH LED 25
+// Change from 20 -> 7 (D5, PWM slice 3 channel B) //
 const uint32_t PIN_OUT_HVPWM = 7;
 
-// Change from 28 -> 0 //
+// Change from 28 -> 0 (D6) //
 const uint32_t PIN_BTN_ARM = 0;
 
 static bool pwm_enabled = false;
+
+#define HVPWM_FREQ_HZ 2500
+
+// Keep the duty within 0..PULSE_POWER_MAX whatever the caller passes.
+static float clamp_duty(float d) {
+    if (!(d > 0.0f)) {          // also catches NaN
+        return 0.0f;
+    }
+    return d > PULSE_POWER_MAX ? PULSE_POWER_MAX : d;
+}
 
 
 
@@ -52,7 +66,12 @@ uint32_t pwm_set_freq_duty(uint slice_num,
     
     pwm_set_clkdiv_int_frac(slice_num, divider16/16, divider16 & 0xF);
     pwm_set_wrap(slice_num, wrap);
-    pwm_set_chan_level(slice_num, chan, (int)((float)wrap * d));
+    // Clamp to 0 or 1
+    if (d < 0.0f) d = 0.0f;
+    if (d > 1.0f) d = 1.0f;
+    uint32_t level = (uint32_t)((float)wrap * d);
+    if (level > wrap) level = wrap;
+    pwm_set_chan_level(slice_num, chan, level);
     
     return wrap;
 }
@@ -78,7 +97,8 @@ void picoemp_enable_pwm(float duty_frac) {
     // pwm_set_chan_level(slice, PWM_CHAN_A, 800); // pretty sure this line is pointless
     // Channel depends on the pin: even GPIOs are channel A, odd are B
     // (GP7 is slice 3, channel B).
-    pwm_set_freq_duty(slice, pwm_gpio_to_channel(PIN_OUT_HVPWM), 2500, duty_frac);
+    pwm_set_freq_duty(slice, pwm_gpio_to_channel(PIN_OUT_HVPWM), HVPWM_FREQ_HZ,
+                      clamp_duty(duty_frac));
     pwm_set_enabled(slice, true);
     pwm_enabled = true;
 }
@@ -143,10 +163,27 @@ void picoemp_init() {
     // Charge is active-low, so we invert it to make the code seem
     // more logical
     gpio_set_inover(PIN_IN_CHARGED, GPIO_OVERRIDE_INVERT);
+    // Also sample the same pin with the ADC (GP26-29 only). adc_gpio_init()
+    // is deliberately not used: it disables the digital input, which would
+    // break gpio_get(PIN_IN_CHARGED) above.
+    if(PIN_IN_CHARGED >= 26 && PIN_IN_CHARGED <= 29) {
+        adc_init();
+    }
 
     // Configure pulse output
     picoemp_configure_pulse_output();
 
     // Configure PWM pin
     picoemp_disable_pwm();
+}
+
+// Raw ADC reading (0-4095, 0 V-3.3 V) of the CHARGED line, or
+// PICOEMP_ADC_NONE if PIN_IN_CHARGED is not an ADC pin.
+// The line is active-low: lower voltage = more opto current = more charged.
+uint32_t picoemp_read_charged_adc() {
+    if(PIN_IN_CHARGED < 26 || PIN_IN_CHARGED > 29) {
+        return PICOEMP_ADC_NONE;
+    }
+    adc_select_input(PIN_IN_CHARGED - 26);
+    return adc_read();
 }

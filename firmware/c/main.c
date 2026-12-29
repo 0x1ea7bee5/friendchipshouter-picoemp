@@ -152,6 +152,7 @@ rgbled_init(&onboard, PICO_DEFAULT_WS2812_PIN, onboard_buf, 1, RGBLED_ORDER_GRB)
                 case cmd_status:
                     multicore_fifo_push_blocking(return_ok);
                     multicore_fifo_push_blocking(get_status());
+                    multicore_fifo_push_blocking(picoemp_read_charged_adc());
                     break;
                 case cmd_enable_timeout:
                     timeout_active = true;
@@ -199,6 +200,10 @@ rgbled_init(&onboard, PICO_DEFAULT_WS2812_PIN, onboard_buf, 1, RGBLED_ORDER_GRB)
                 case cmd_config_pulse_power:
                     pulse_power.ui32 = multicore_fifo_pop_blocking();
                     multicore_fifo_push_blocking(return_ok);
+                    break;
+                case cmd_next_idle_anim:
+                    multicore_fifo_push_blocking(return_ok);
+                    multicore_fifo_push_blocking(ledstatus_next_idle_anim());
                     break;
             }
         }

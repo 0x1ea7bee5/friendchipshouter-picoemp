@@ -1,3 +1,8 @@
+/*********************************************************
+*
+*       PORTED FROM THE ARDUINO LIBARY INTO C
+*
+***********************************************************/
 #include "rgbled.h"
 
 #include "hardware/clocks.h"

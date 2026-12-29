@@ -1,4 +1,6 @@
 #include "serial.h"
+#include "picoemp.h"
+#include "ledstatus.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -120,6 +122,14 @@ bool handle_command(char *command) {
         uint32_t result = multicore_fifo_pop_blocking();
         if(result == return_ok) {
             print_status(multicore_fifo_pop_blocking());
+            // Core 0 always sends the ADC word after the status word to fix bug with power setting
+            uint32_t adc = multicore_fifo_pop_blocking();
+            if(adc == PICOEMP_ADC_NONE) {
+                printf("- Charge ADC: n/a (CHARGED pin is not GP26-29)\n");
+            } else {
+                printf("- Charge ADC: %lu / 4095 (%.2f V, lower = more charged)\n",
+                       (unsigned long)adc, adc * 3.3f / 4095.0f);
+            }
         } else {
             printf("Getting status failed!\n");
         }
@@ -158,7 +168,6 @@ bool handle_command(char *command) {
         return true;
     }
     if(strcmp(command, "fa") == 0 || strcmp(command, "fast_trigger_configure") == 0) {
-        char **unused;
         printf(" configure in cycles\n");
         printf("  1 cycle = 8ns\n");
         printf("  1us = 125 cycles\n");
@@ -171,7 +180,7 @@ bool handle_command(char *command) {
         if (serial_buffer[0] == 0)
             printf("Using default\n");
         else
-            pulse_delay_cycles = strtoul(serial_buffer, unused, 10);
+            pulse_delay_cycles = strtoul(serial_buffer, NULL, 10);
         
         printf(" pulse_time_cycles (current: %d, default: %d)?\n> ", pulse_time_cycles, PULSE_TIME_CYCLES_DEFAULT);
         read_line();
@@ -179,7 +188,7 @@ bool handle_command(char *command) {
         if (serial_buffer[0] == 0)
             printf("Using default\n");
         else
-            pulse_time_cycles = strtoul(serial_buffer, unused, 10);
+            pulse_time_cycles = strtoul(serial_buffer, NULL, 10);
 
         multicore_fifo_push_blocking(cmd_config_pulse_delay_cycles);
         multicore_fifo_push_blocking(pulse_delay_cycles);
@@ -221,22 +230,26 @@ bool handle_command(char *command) {
     }
 
     if(strcmp(command, "c") == 0 || strcmp(command, "configure") == 0) {
-        char **unused;
         printf(" pulse_time (current: %d, default: %d)?\n> ", pulse_time, PULSE_TIME_US_DEFAULT);
         read_line();
         printf("\n");
         if (serial_buffer[0] == 0)
             printf("Using default\n");
         else
-            pulse_time = strtoul(serial_buffer, unused, 10);
+            pulse_time = strtoul(serial_buffer, NULL, 10);
 
         printf(" pulse_power (current: %f, default: %f)?\n> ", pulse_power.f, PULSE_POWER_DEFAULT);
         read_line();
         printf("\n");
         if (serial_buffer[0] == 0)
             printf("Using default");
-        else
-            pulse_power.f = strtof(serial_buffer, unused);
+        else {
+            float p = strtof(serial_buffer, NULL);
+            // Clamp to the same range the PWM driver allows
+            if (!(p > 0.0f)) p = 0.0f;
+            if (p > PULSE_POWER_MAX) p = PULSE_POWER_MAX;
+            pulse_power.f = p;
+        }
 
         multicore_fifo_push_blocking(cmd_config_pulse_time);
         multicore_fifo_push_blocking(pulse_time);
@@ -254,6 +267,20 @@ bool handle_command(char *command) {
 
         printf("pulse_time=%d, pulse_power=%f\n", pulse_time, pulse_power.f);
 
+        return true;
+    }
+    // Added command to cycle LED visuals
+    if(strcmp(command, "v") == 0 || strcmp(command, "visuals") == 0) {
+        multicore_fifo_push_blocking(cmd_next_idle_anim);
+        if(multicore_fifo_pop_blocking() == return_ok) {
+            uint32_t idx = multicore_fifo_pop_blocking();
+            printf("Idle animation %lu/%lu: %s\n",
+                   (unsigned long)idx + 1,
+                   (unsigned long)ledstatus_idle_anim_count(),
+                   ledstatus_idle_anim_name(idx));
+        } else {
+            printf("Changing idle animation failed!\n");
+        }
         return true;
     }
 
@@ -292,6 +319,7 @@ void serial_console() {
             printf("- [in]ternal_hvp\n");
             printf("- [ex]ternal_hvp\n");
             printf("- [c]onfigure: pulse_time=%d, pulse_power=%f\n", pulse_time, pulse_power.f);
+            printf("- [v]isuals: next idle animation\n");
             printf("- [s]tatus\n");
             printf("- [r]eset\n");
         }

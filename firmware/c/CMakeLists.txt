@@ -20,7 +20,7 @@ target_sources(picoemp PRIVATE
         ledstatus.c
         )
 
-target_link_libraries(picoemp PRIVATE pico_stdlib hardware_pwm hardware_pio hardware_clocks pico_multicore)
+target_link_libraries(picoemp PRIVATE pico_stdlib hardware_pwm hardware_pio hardware_clocks hardware_adc pico_multicore)
 pico_add_extra_outputs(picoemp)
 
 # enable usb output, disable uart output

@@ -22,6 +22,7 @@ It currently supports:
 * [in]ternal_hvp → sets hvp_internal=true
 * [ex]ternal_hvp → sets hvp_internal=false
 * [c]onfigure → sets pulse power and pulse time (for manual pulse command)
+* [v]isuals → advance to the next idle LED animation
 * [s]tatus → print device status
 * [r]eset → reboot & reset all settings
 ```

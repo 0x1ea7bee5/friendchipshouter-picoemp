@@ -33,3 +33,17 @@ Then run with:
 ```
 sudo picotool load -x firmware/c/build/picoemp.uf2 -f
 ```
+
+
+For rebuilds:
+
+```
+cd ~/pico-sdk && git submodule update --init 
+cd friendchip-shouter/firmware/c
+export PICO_SDK_PATH=~/pico-sdk
+cmake -S . -B build -DPICO_BOARD=seeed_xiao_rp2040
+cmake --build build -j
+
+then copy
+
+```
